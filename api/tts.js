@@ -29,7 +29,11 @@ module.exports = async (req, res) => {
       headers: { "xi-api-key": key, "Content-Type": "application/json", Accept: "audio/mpeg" },
       body: JSON.stringify({ text, model_id: process.env.ELEVENLABS_MODEL || "eleven_flash_v2_5" }), // flash: fastest, fewest credits
     });
-    if (!r.ok) return send(res, r.status === 401 ? 503 : r.status === 429 || r.status === 402 ? 429 : 502, { err: true, msg: "tts-unavailable" });
+    if (!r.ok) {
+      // pass on ElevenLabs' short reason code (e.g. quota_exceeded) so a refusal can be diagnosed; never its message or the key
+      let reason = ""; try { reason = String((await r.json())?.detail?.status || "").replace(/[^a-z0-9_]/gi, "").slice(0, 40); } catch {}
+      return send(res, r.status === 401 ? 503 : r.status === 429 || r.status === 402 ? 429 : 502, { err: true, msg: "tts-unavailable", status: r.status, reason });
+    }
     res.statusCode = 200;
     res.setHeader("Content-Type", "audio/mpeg");
     res.setHeader("Cache-Control", "private, no-store");
