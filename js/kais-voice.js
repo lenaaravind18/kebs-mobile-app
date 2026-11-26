@@ -110,7 +110,7 @@ function fakeLevel(on, speaking = false) {
 const _vmMeter = vmMeter;
 vmMeter = function () { if (!TOUCH) return _vmMeter(); };
 // Kais speaks with the chosen voice everywhere voice mode talks
-vmSpeak = function (text, done) { sayAs(curVoice(), text, done); };
+vmSpeak = function (text, done) { VOICE.lastSay = text; sayAs(curVoice(), text, done); };
 
 // ── 1. Intro (first use) ──
 function voiceIntro(next) {
@@ -176,49 +176,74 @@ function voiceChooser(next, first = false) {
 }
 
 // ── 3. Voice screen ──
+const VO_CAM = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h1.6l1.3-1.8h7.2L16.9 6h1.6A2.5 2.5 0 0 1 21 8.5v8A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5z"/><circle cx="12" cy="12.4" r="3.6"/></svg>`;
 function openVoice() {
   const c = kaisChat(), agent = KAIS_AGENTS.find((a) => a.id === (c ? c.agent : KAIS.agent)), v = curVoice();
-  VOICE.on = true; VOICE.muted = false; VOICE.paused = false;
+  VOICE.on = true; VOICE.muted = false; VOICE.paused = false; VOICE.lastSay = "";
   const s = openSheet({
     cls: "full vo-sheet",
-    raw: `<div class="vmode vo vo2" data-state="idle" style="${orbVars(v)}">
-      <div class="vo2-top">
-        <button class="vo2-ib" data-s="end" aria-label="Back">${I("chevL")}</button>
-        <h2>Speaking to ${agent ? esc(agent.name) : "Kais"}</h2>
-        <button class="vo2-ib" data-s="cc" aria-label="Toggle captions" aria-pressed="true">${I("msg")}</button>
+    raw: `<div class="vmode vo vo3" data-state="idle" style="${orbVars(v)}">
+      <div class="vo3-top">
+        <button class="vo3-ib" data-s="end" aria-label="Back">${I("chevL")}</button>
+        <span class="vo3-who">${agent ? esc(agent.name) : "Kais"}</span>
+        <button class="vo3-ib" data-s="cc" aria-label="Captions" aria-pressed="true">${I("msg")}</button>
+        <button class="vo3-ib" data-s="more" aria-label="More">${I("dots")}</button>
       </div>
-      <div class="vm-state" data-vm-state>Starting…</div>
-      <div class="vo2-stage"><button class="vo2-orb" data-s="orb" aria-label="Talk to Kais"><i></i><i></i><i></i><i></i><i></i></button></div>
-      <div class="vm-cap kmd" data-vm-cap aria-live="polite"></div>
-      <div class="vo2-bar">
-        <button class="vo2-ib" data-s="voice" aria-label="Change voice">${I("sliders")}</button>
-        <button class="vo2-mic" data-s="mute" aria-label="Mute microphone" aria-pressed="false"><span>${I("mic")}</span></button>
-        <button class="vo2-ib" data-s="end" aria-label="End voice">${I("x")}</button>
+      <div class="vo3-body">
+        <div class="vm-state vo3-st" data-vm-state>Starting…</div>
+        <div class="vm-cap kmd vo3-cap" data-vm-cap aria-live="polite"></div>
+        <div class="vo3-acts" data-vo-acts hidden>
+          <button class="vo3-ib" data-s="up" aria-label="Good answer">${I("thumb")}</button>
+          <button class="vo3-ib vo3-down" data-s="down" aria-label="Bad answer">${I("thumb")}</button>
+          <button class="vo3-ib" data-s="share" aria-label="Share">${I("send")}</button>
+          <button class="vo3-ib" data-s="copy" aria-label="Copy">${I("copy")}</button>
+        </div>
+        <p class="vo3-note" data-vo-note hidden>Kais can make mistakes. Check important details.</p>
+      </div>
+      <div class="vo3-bar">
+        <button class="vo3-b" data-s="add" aria-label="Add a receipt from your files">${I("plus")}</button>
+        <button class="vo3-b" data-s="cam" aria-label="Snap a receipt">${VO_CAM}</button>
+        <button class="vo3-glow" data-s="orb" aria-label="Talk to Kais"><i></i><i></i></button>
+        <button class="vo3-b" data-s="mute" aria-label="Mute microphone" aria-pressed="false">${I("mic")}</button>
+        <button class="vo3-b vo3-end" data-s="end" aria-label="End voice">${I("x")}</button>
       </div>
     </div>`,
     onClose() { vmStop(); },
     onMount(el) {
       const root = el.querySelector(".vmode");
+      // a receipt from the camera or files goes straight into the claim review (Kais reads it there)
+      const receipt = (capture) => pickReceipts({ multiple: !capture, capture, onFiles: (files) => { if (!files.length) return; closeSheet(s); startReview(files.length > 1 ? "multi" : "single", files); } });
       onS(el, {
         end() { closeSheet(s); },
-        cc(b) { VOICE.captions = !VOICE.captions; b.setAttribute("aria-pressed", VOICE.captions); b.classList.toggle("off", !VOICE.captions); if (!VOICE.captions) el.querySelector("[data-vm-cap]").innerHTML = ""; },
+        cc(b) { VOICE.captions = !VOICE.captions; b.setAttribute("aria-pressed", VOICE.captions); b.classList.toggle("off", !VOICE.captions); el.querySelector("[data-vm-cap]").innerHTML = VOICE.captions && VOICE.lastSay ? md(VOICE.lastSay) : ""; },
+        more() { pickOption({ title: "Voice", options: [{ v: "voice", label: "Choose Kais’s voice", sub: curVoice().name, icon: "sliders" }, { v: "chat", label: "Continue in chat", sub: "Every reply is saved there", icon: "msg" }],
+          onPick(x) { if (x === "voice") voiceChooser(() => root.setAttribute("style", orbVars(curVoice()))); else { closeSheet(s); go("#/kais"); } } }); },
         mute(b) {
-          if (VOICE.paused) return;
           VOICE.muted = !VOICE.muted; b.setAttribute("aria-pressed", VOICE.muted); b.classList.toggle("off", VOICE.muted);
-          if (VOICE.muted) { try { VOICE.rec?.abort(); } catch {} vmSet("muted"); } else vmListen();
+          if (VOICE.muted) { try { VOICE.rec?.abort(); } catch {} if ("speechSynthesis" in window) speechSynthesis.cancel(); vmSet("muted"); } else vmListen();
         },
-        pause(b) {
-          VOICE.paused = !VOICE.paused; b.setAttribute("aria-pressed", VOICE.paused); b.innerHTML = I(VOICE.paused ? "play" : "pause");
-          b.setAttribute("aria-label", VOICE.paused ? "Resume" : "Pause");
-          if (VOICE.paused) { VOICE.muted = true; try { VOICE.rec?.abort(); } catch {} if ("speechSynthesis" in window) speechSynthesis.cancel(); vmSet("muted"); root.dataset.state = "paused"; el.querySelector("[data-vm-state]").textContent = "Paused"; }
-          else { VOICE.muted = false; vmListen(); }
-        },
-        voice() { voiceChooser(() => { const nv = curVoice(); root.setAttribute("style", orbVars(nv)); const vn = el.querySelector("[data-vname]"); if (vn) vn.textContent = "· " + nv.name; }); },
-        orb() { unlockSpeech(); if (VOICE.state === "speaking") { speechSynthesis.cancel(); vmListen(); } else if (!VOICE.rec && !VOICE.paused) { VOICE.empty = 0; vmListen(); } },
+        orb() { unlockSpeech(); if (VOICE.muted) return el.querySelector(".vo3-bar [data-s=mute]").click(); if (VOICE.state === "speaking") { speechSynthesis.cancel(); vmListen(); } else if (!VOICE.rec) { VOICE.empty = 0; vmListen(); } },
+        add() { receipt(false); },
+        cam() { receipt(true); },
+        up(b) { b.classList.add("on"); el.querySelector(".vo3-down").classList.remove("on"); toast("Thanks for the feedback"); },
+        down(b) { b.classList.add("on"); el.querySelector("[data-s=up]").classList.remove("on"); toast("Thanks — we’ll use this to improve Kais", "info"); },
+        copy() { try { navigator.clipboard.writeText(VOICE.lastSay); toast("Copied"); } catch { toast("Couldn’t copy", "bad"); } },
+        share() { const text = VOICE.lastSay; if (navigator.share) navigator.share({ text }).catch(() => {}); else { try { navigator.clipboard.writeText(text); toast("Copied to share"); } catch {} } },
       });
       unlockSpeech(); VOICE.empty = 0; VOICE.fatal = false; vmMeter(); setTimeout(vmListen, 400);
     },
   });
+}
+// the feedback row and note show once Kais has answered; listening keeps the last answer visible until you speak
+{ const base = vmSet;
+  vmSet = function (state, text) {
+    const el = $(".vo3");
+    if (el && state === "listening" && VOICE.lastSay && text !== undefined && /class="faint"/.test(text)) text = VOICE.captions ? md(VOICE.lastSay) : "";
+    base(state, text);
+    if (!el) return;
+    const show = !!VOICE.lastSay && !["thinking", "listening", "error"].includes(state);
+    el.querySelector("[data-vo-acts]").hidden = !show; el.querySelector("[data-vo-note]").hidden = !show;
+  };
 }
 act("kaisVoice", () => (S.kais.voiceIntro ? openVoice() : voiceIntro(openVoice)));
 act("voicePick", () => voiceChooser());
