@@ -3,7 +3,8 @@
 // The API key stays here (Vercel env ELEVENLABS_API_KEY); the app never sees it. Nothing is stored or logged.
 // Without a key, or when ElevenLabs refuses (quota, bad key), it answers 503/429 and the app uses the phone voice.
 // Voices: ElevenLabs default voices; override any with ELEVENLABS_VOICE_<NAME> (e.g. an Indian voice ID from the Voice Library).
-const VOICES = { aria: "9BWtsMINqrJLrRacOk9x", kabir: "JBFqnCBsd6RMkjVDRZzb", meera: "EXAVITQu4vr4xnZDxvL4", dev: "IKne3meq5aSn9XLyUdCD", nila: "FGY2WhTYpPnrIDTdsKH5" };
+// kabir + dev: "Adam – Engaging, Friendly and Bright" (conversational), picked by the owner
+const VOICES = { aria: "9BWtsMINqrJLrRacOk9x", kabir: "s3TPKV1kjDlVtZbl4Ksh", meera: "EXAVITQu4vr4xnZDxvL4", dev: "s3TPKV1kjDlVtZbl4Ksh", nila: "FGY2WhTYpPnrIDTdsKH5" };
 // only the KEBS app may spend the credits (its live site, its preview deployments, local preview)
 const ORIGIN_OK = /^https:\/\/kebs-mobile-app(-[a-z0-9-]+)?\.vercel\.app$|^http:\/\/(localhost|127\.0\.0\.1):\d+$/;
 const MAX_CHARS = 600;
