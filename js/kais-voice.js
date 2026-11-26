@@ -247,3 +247,31 @@ function openVoice() {
 }
 act("kaisVoice", () => (S.kais.voiceIntro ? openVoice() : voiceIntro(openVoice)));
 act("voicePick", () => voiceChooser());
+
+// ── natural voice: ElevenLabs through /api/tts (key on the server), the phone voice as the fallback ──
+// Replies already spoken are reused for the session, so repeats don't spend credits. If the server has no key,
+// or ElevenLabs is out of credits, Kais switches to the phone voice for the rest of the session.
+const TTS = { off: false, cache: new Map(), audio: null, seq: 0 };
+function voAudioStop() { TTS.seq++; if (TTS.audio) { TTS.audio.onended = TTS.audio.onerror = null; try { TTS.audio.pause(); } catch {} } }
+// everything that stops Kais talking calls speechSynthesis.cancel(): make it stop the natural voice too
+if ("speechSynthesis" in window) { const cancel = speechSynthesis.cancel.bind(speechSynthesis); speechSynthesis.cancel = () => { voAudioStop(); cancel(); }; }
+const sayPhone = sayAs;
+sayAs = async function (v, text, done) {
+  const plain = String(text || "").replace(/\*\*/g, "").replace(/^- /gm, "").replace(/\n+/g, ". ").trim().slice(0, 600);
+  if (TTS.off || !plain) return sayPhone(v, text, done);
+  if ("speechSynthesis" in window) speechSynthesis.cancel(); // stops anything still playing
+  const my = ++TTS.seq, key = v.id + "|" + plain;
+  const fallback = () => { if (my === TTS.seq) sayPhone(v, text, done); };
+  try {
+    let url = TTS.cache.get(key);
+    if (!url) {
+      const r = await fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ voice: v.id, text: plain }) });
+      if (!r.ok) { if ([403, 404, 429, 503].includes(r.status)) TTS.off = true; return fallback(); }
+      url = URL.createObjectURL(await r.blob()); TTS.cache.set(key, url);
+    }
+    if (my !== TTS.seq) return; // interrupted while the audio was on its way
+    const a = (TTS.audio ||= new Audio());
+    a.src = url; a.onended = () => { if (my === TTS.seq) done?.(); }; a.onerror = fallback;
+    await a.play();
+  } catch { fallback(); }
+};
