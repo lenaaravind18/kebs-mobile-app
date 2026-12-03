@@ -4480,3 +4480,11 @@ img[src="kais.svg"], img[src^="kais.svg"] { filter: var(--kais-f) !important; }
 .vo3-glow i + i { left: 18%; right: 18%; height: 120%; bottom: -78%; opacity: .85; filter: blur(9px);
   background: radial-gradient(closest-side, #fff 0%, var(--c1, #ffeee6) 35%, transparent 100%); }
 :root[data-theme="dark"] .vo3-glow i { mix-blend-mode: screen; }
+/* Kais home: large left-aligned greeting + quiet "Suggested" list (no cards) */
+.khello.kh2 { text-align: left !important; align-items: stretch; padding-top: 8px; }
+.khello.kh2 h1 { font: 400 30px/1.22 var(--font) !important; letter-spacing: -0.025em !important; color: var(--ink) !important; background: none !important; -webkit-text-fill-color: currentColor !important; margin: 0 0 26px; text-align: left; }
+.ksug-l { margin: 0 0 6px; font-size: 13px; color: var(--ink-3); }
+.ksug { display: flex; flex-direction: column; }
+.ksug button { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 11px 0; border: 0; background: none; color: var(--ink); font: 400 16px/1.35 var(--font); text-align: left; cursor: pointer; transition: transform .16s ease-out, opacity .16s ease; }
+.ksug button:active { transform: scale(.98); opacity: .7; }
+.ksug-ar { flex: none; width: 18px; height: 18px; margin-top: 2px; color: var(--accent); }

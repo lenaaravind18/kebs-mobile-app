@@ -182,8 +182,11 @@ function kaisMsgHtml(m, i, isLast) {
 route("kais", () => {
   const c = kaisChat(), msgs = c?.msgs || [];
   const ag = KAIS_AGENTS.find((a) => a.id === (c ? c.agent : KAIS.agent));
-  const hello = `<div class="khello"><img class="kais-orb" src="kais.svg" alt=""><h1>Hi, ${esc(S.me.display.split(" ")[0])}! <br>How can I help you?</h1><p>Your smart assistant is ready</p>
-    <div class="kstarters">${KAIS_STARTERS.map(([ic, q, s]) => `<button data-act="kaisAsk" data-q="${esc(q)}"><span class="i">${I(ic)}</span><b>${esc(q)}</b><small>${s}</small></button>`).join("")}</div></div>`;
+  // greeting + plain suggested prompts (a quiet list, not cards)
+  const arrow = `<svg class="ksug-ar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 18v-2a6 6 0 0 1 6-6h10"/><path d="m15 5 5 5-5 5"/></svg>`;
+  const hello = `<div class="khello kh2"><h1>Hi, ${esc(S.me.display.split(" ")[0])}.<br>How can I help you?</h1>
+    <p class="ksug-l">Suggested</p>
+    <div class="ksug">${KAIS_STARTERS.slice(0, 5).map(([, q]) => `<button data-act="kaisAsk" data-q="${esc(q)}">${arrow}<span>${esc(q)}</span></button>`).join("")}</div></div>`;
   const agc = ag && MS_STYLE["ag-" + ag.id];
   return `<div class="screen kais${agc ? " agent" : ""}"${agc ? ` style="--ag:${agc[1]};--ag-2:${agc[2]}"` : ""}>
     <header class="top"><div class="pill"><button class="ib" data-act="back" aria-label="Back">${I("back")}</button><button class="ttl kais-ttl" data-act="kaisHistory" aria-label="Open Kais sidebar"><span class="hrow" style="gap:6px;justify-content:center">${ag ? `<span class="ag-logo xs">${msIcon("ag-" + ag.id)}</span>${esc(ag.name)}` : `Kais <span class="k-assist">Assistant</span>`}${I("chevD")}</span></button><button class="ib" data-act="kaisNew" aria-label="New chat">${I("compose")}</button></div></header>
