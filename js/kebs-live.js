@@ -25,13 +25,23 @@ function klSave() { try { KL ? localStorage.setItem(KL_KEY, JSON.stringify(KL)) 
 function klClaims(jwt = KL?.jwt) { try { return JSON.parse(decodeURIComponent(escape(atob(jwt.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))))); } catch { return {}; } }
 
 // ── transport ──
+// KEBS protects these two timesheet write routes with the x-kebs-proof provenance guard; when the
+// server is at `enforce` the request must carry a signed proof (see js/kebs-provenance.js).
+const KL_PROV_ROUTES = ["timesheetv2/submission/saveassoctsdata", "timesheetv2/submission/submitassoctsdata"];
 async function klFetch(path, body, jwt) {
+  const apiPath = path.replace(/^\/?api\//, "");
+  const bodyStr = JSON.stringify(body || {});
   const headers = { "Content-Type": "application/json" };
   if (jwt) headers.Authorization = "Bearer " + jwt;
-  const r = await fetch(klBase() + path.replace(/^\/?api\//, ""), { method: "POST", headers, body: JSON.stringify(body || {}) });
+  if (jwt && window.KebsProv && KL_PROV_ROUTES.includes(apiPath.toLowerCase().replace(/\/+$/, ""))) {
+    try { const proof = await window.KebsProv.proofFor("POST", apiPath, bodyStr, jwt); if (proof) headers["x-kebs-proof"] = proof; } catch {}
+  }
+  const r = await fetch(klBase() + apiPath, { method: "POST", headers, body: bodyStr });
   const t = await r.text(); let j = null; try { j = t ? JSON.parse(t) : null; } catch { j = null; }
   return { status: r.status, ok: r.ok, j };
 }
+// let the provenance signer reuse this same proxied, authenticated transport for its status/registerKey calls
+if (window.KebsProv) window.KebsProv.configure({ transport: (apiPath, bodyObj, token) => klFetch(apiPath, bodyObj, token) });
 async function klPost(path, body = {}) {
   if (!klOn()) throw new Error("Not signed in to KEBS");
   const exp = (klClaims().exp || 0) * 1000;
@@ -156,7 +166,7 @@ function klApplyMe() {
 }
 function klEnd(msg, notify = true) {
   const k = KL; KL = null; klSave(); Object.assign(KD, { at: 0, att: null, apps: [], exCounts: null, exList: null, exApprovals: null });
-  KL_CATS = null; klModsLoaded = false;
+  KL_CATS = null; klModsLoaded = false; if (window.KebsProv) window.KebsProv.reset();
   try { const m = JSON.parse(localStorage.getItem(KL_ME)); if (m) S.me = m; localStorage.removeItem(KL_ME); } catch {}
   klSwapOut(); KM.at = 0;
   S.authed = false; save(); navCount = 0; closeAllSheets(); location.replace("#/login");
@@ -831,10 +841,14 @@ ROUTES.forEach((r) => {
     const w = src === "^ts$" ? D.monday(q?.d || D.today()) : q?.w || D.monday(D.today());
     klTsWeek(w); klTsWeek(D.add(w, -7));
     const out = prev(m, q, ...rest), st = KTS.weeks[w];
-    const bar = `<div class="kl-bar">${klLive()}<span class="grow"></span>${!st ? `<span class="small muted">Loading…</span>` : st.err ? `<span class="small muted">${esc(st.err)}</span>` : ""}</div>`;
-    return typeof out === "string" ? out.replace('<div class="scroll">', `<div class="scroll">${bar}`) : out;
+    const bar = `<div class="kl-bar">${klLive()}<span class="grow"></span>${!st ? `<span class="small muted">Loading…</span>` : ""}</div>`;
+    // A KEBS error (e.g. "Timesheet details not found") must read as "couldn't load", never as an
+    // empty week — otherwise a client can't tell no-hours-logged from a failed fetch.
+    const errCard = st && st.err ? `<div class="kl-tserr">${I("alert")}<div class="grow"><b>Couldn’t load this week</b><span>KEBS: ${esc(st.err)}. This week may not be set up for you yet, or the connection dropped.</span></div><button class="btn outline sm" data-act="klTsRetry" data-w="${w}">Retry</button></div>` : "";
+    return typeof out === "string" ? out.replace('<div class="scroll">', `<div class="scroll">${bar}${errCard}`) : out;
   };
 });
+act("klTsRetry", (b) => { const w = b.dataset.w; delete KTS.weeks[w]; delete KTS.weeks[D.add(w, -7)]; rerender(); });
 { const prevEnd = klEnd; klEnd = function (...a) { klTsSwapOut(); PROJECTS.splice(0, PROJECTS.length, ...PROJECTS.filter((p) => !p.kl)); return prevEnd(...a); }; }
 
 // ══ Leave (live): KEBS leave types, balances, holidays, my requests; apply + withdraw — LeaveAppNode /api/leaveapp/leavePrimary ══
